@@ -1,0 +1,9 @@
+{
+  "version": 3,
+  "sources": [],
+  "sections": [
+    {"offset": {"line": 0, "column": 39}, "map": {"version":3,"sources":["../../../../app/admin/%5Bsection%5D/page.tsx"],"sourcesContent":["import { notFound } from \"next/navigation\";\r\nimport { SectionPage } from \"../../../src/workspaces/section-page\";\r\nimport { workspaceSections } from \"../../../src/workspaces/navigation\";\r\n\r\nexport const dynamicParams = false;\r\n\r\nexport function generateStaticParams() {\r\n  return workspaceSections.ADMIN.map((section) => ({ section }));\r\n}\r\n\r\nexport default async function AdminSectionPage({\r\n  params,\r\n}: {\r\n  params: Promise<{ section: string }>;\r\n}) {\r\n  const { section } = await params;\r\n  if (!workspaceSections.ADMIN.includes(section)) notFound();\r\n\r\n  return <SectionPage role=\"ADMIN\" section={section} />;\r\n}\r\n"],"names":["dynamicParams","generateStaticParams","ADMIN","map","section","AdminSectionPage","params","includes","role"],"mappings":"gBAAA,EAAA,CAAA,CAAA,OAAA,IAAA,EAAA,EAAA,CAAA,CAAA,OACA,EAAA,EAAA,CAAA,CAAA,MACA,EAAA,EAAA,CAAA,CAAA,wBAQe,eAAeK,AAAiB,QAC7CC,CAAM,CAGP,EACC,GAAM,CAAEF,SAAO,CAAE,CAAG,MAAME,EAG1B,OAFI,AAAC,EAAA,CAAiB,CAACJ,KAAK,CAACK,QAAQ,CAACH,IAAU,CAAA,EAAA,EAAA,QAAQ,IAEjD,CAAA,EAAA,EAAA,GAAA,EAAC,EAAA,CAAW,CAAA,CAACI,KAAK,QAAQJ,QAASA,GAC5C,qBAf6B,2BAEtB,SAASH,EACd,OAAO,EAAA,CAAiB,CAACC,KAAK,CAACC,GAAG,CAAC,AAACC,IAAa,MAAD,GAAGA,CAAQ,CAAC,EAC9D"}},
+    {"offset": {"line": 0, "column": 362}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}},
+    {"offset": {"line": 0, "column": 369}, "map": {"version":3,"sources":[],"names":[],"mappings":""}},
+    {"offset": {"line": 0, "column": 397}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}}]
+}

@@ -1,0 +1,3 @@
+module.exports=[90498,a=>{"use strict";var b=a.i(7997);a.i(70396);var c=a.i(73727),d=a.i(6369),e=a.i(16589);a.s(["default",0,async function({params:a}){let{section:f}=await a;return e.T.ADMIN.includes(f)||(0,c.notFound)(),(0,b.jsx)(d.f,{role:"ADMIN",section:f})},"dynamicParams",0,!1,"generateStaticParams",0,function(){return e.T.ADMIN.map(a=>({section:a}))}])},85571,function(a){a.n(a.i(90498))}];
+
+//# sourceMappingURL=app_admin_%5Bsection%5D_page_tsx_1m9f5pfp1kjyx._.js.map

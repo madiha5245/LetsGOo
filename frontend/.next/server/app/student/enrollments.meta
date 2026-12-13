@@ -1,0 +1,38 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/student/layout,_N_T_/student/[section]/layout,_N_T_/student/[section]/page,_N_T_/student/enrollments"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/student/$d$section/__PAGE__"
+  ],
+  "prefetchHints": {
+    "hints": 64,
+    "slots": {
+      "children": {
+        "hints": 96,
+        "slots": {
+          "children": {
+            "hints": 96,
+            "slots": {
+              "children": {
+                "hints": 160,
+                "slots": null
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/7c48b420e08014ebfcf5d2b070c92b45ae093d42802579eff826b0b7c7e01fba/$/student/enrollments",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/student/[section]/page"
+    },
+    "isFallback": false
+  }
+}

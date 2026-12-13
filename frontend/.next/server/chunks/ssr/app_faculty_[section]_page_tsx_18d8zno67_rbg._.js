@@ -1,0 +1,3 @@
+module.exports=[54590,a=>{"use strict";var b=a.i(7997);a.i(70396);var c=a.i(73727),d=a.i(6369),e=a.i(16589);a.s(["default",0,async function({params:a}){let{section:f}=await a;return e.T.FACULTY.includes(f)||(0,c.notFound)(),(0,b.jsx)(d.f,{role:"FACULTY",section:f})},"dynamicParams",0,!1,"generateStaticParams",0,function(){return e.T.FACULTY.map(a=>({section:a}))}])},30087,function(a){a.n(a.i(54590))}];
+
+//# sourceMappingURL=app_faculty_%5Bsection%5D_page_tsx_18d8zno67_rbg._.js.map

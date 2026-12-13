@@ -1,0 +1,9 @@
+{
+  "version": 3,
+  "sources": [],
+  "sections": [
+    {"offset": {"line": 0, "column": 39}, "map": {"version":3,"sources":["../../../../app/faculty/%5Bsection%5D/page.tsx"],"sourcesContent":["import { notFound } from \"next/navigation\";\r\nimport { SectionPage } from \"../../../src/workspaces/section-page\";\r\nimport { workspaceSections } from \"../../../src/workspaces/navigation\";\r\n\r\nexport const dynamicParams = false;\r\n\r\nexport function generateStaticParams() {\r\n  return workspaceSections.FACULTY.map((section) => ({ section }));\r\n}\r\n\r\nexport default async function FacultySectionPage({\r\n  params,\r\n}: {\r\n  params: Promise<{ section: string }>;\r\n}) {\r\n  const { section } = await params;\r\n  if (!workspaceSections.FACULTY.includes(section)) notFound();\r\n\r\n  return <SectionPage role=\"FACULTY\" section={section} />;\r\n}\r\n"],"names":["dynamicParams","generateStaticParams","FACULTY","map","section","FacultySectionPage","params","includes","role"],"mappings":"gBAAA,EAAA,CAAA,CAAA,OAAA,IAAA,EAAA,EAAA,CAAA,CAAA,OACA,EAAA,EAAA,CAAA,CAAA,MACA,EAAA,EAAA,CAAA,CAAA,wBAQe,eAAeK,AAAmB,QAC/CC,CAAM,CAGP,EACC,GAAM,CAAEF,SAAO,CAAE,CAAG,MAAME,EAG1B,OAFI,AAAC,EAAA,CAAiB,CAACJ,OAAO,CAACK,QAAQ,CAACH,IAAU,CAAA,EAAA,EAAA,QAAQ,IAEnD,CAAA,EAAA,EAAA,GAAA,EAAC,EAAA,CAAW,CAAA,CAACI,KAAK,UAAUJ,QAASA,GAC9C,qBAf6B,2BAEtB,SAASH,EACd,OAAO,EAAA,CAAiB,CAACC,OAAO,CAACC,GAAG,CAAC,AAACC,IAAa,MAAD,GAAGA,CAAQ,CAAC,EAChE"}},
+    {"offset": {"line": 0, "column": 368}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}},
+    {"offset": {"line": 0, "column": 375}, "map": {"version":3,"sources":[],"names":[],"mappings":""}},
+    {"offset": {"line": 0, "column": 403}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}}]
+}

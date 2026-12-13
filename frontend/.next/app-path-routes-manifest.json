@@ -1,0 +1,8 @@
+{
+  "/_global-error/page": "/_global-error",
+  "/_not-found/page": "/_not-found",
+  "/admin/[section]/page": "/admin/[section]",
+  "/faculty/[section]/page": "/faculty/[section]",
+  "/page": "/",
+  "/student/[section]/page": "/student/[section]"
+}
