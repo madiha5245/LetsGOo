@@ -1,64 +1,49 @@
+import { useState } from "react";
+import DashboardHome from "./DashboardHome.jsx";
+import MyTrackers from "./MyTrackers.jsx";
+import Sidebar from "./Sidebar.jsx";
+import TufDashboard from "./TufDashboard.jsx";
+import "./DashboardLayout.css";
 
-import { useEffect, useState } from "react";
-import ContributionCalendar from "./ContributionCalender";
-import "./App.css";
-
-function StatCard(props) {
-  return (
-    <div className="stat-card">
-      <h2>{props.value}</h2>
-      <p>{props.title}</p>
-    </div>
-  );
-}
+const navigationItems = [
+  "Dashboard",
+  "My Trackers",
+  "Goals",
+  "Calendar",
+  "Worksheets",
+  "Insights",
+  "Reflections",
+  "DSA Tracker",
+];
 
 function App() {
-  const [activity, setActivity] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [activePage, setActivePage] = useState("Dashboard");
 
-  useEffect(() => {
-    async function fetchActivity() {
-      try {
-        const response = await fetch("http://localhost:5000/tuf");
-
-        if (!response.ok) {
-          throw new Error("Could not fetch activity");
-        }
-
-        const data = await response.json();
-        setActivity(data.data ?? data);
-      } catch (err) {
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    fetchActivity();
-  }, []);
-
-  if (loading) return <h2>Loading your activity...</h2>;
-  if (error) return <h2>Error: {error}</h2>;
-  if (!activity) return <h2>No activity found.</h2>;
+  let pageContent;
+  if (activePage === "Dashboard") {
+    pageContent = <DashboardHome onNavigate={setActivePage} />;
+  } else if (activePage === "My Trackers") {
+    pageContent = <MyTrackers />;
+  } else if (activePage === "DSA Tracker") {
+    pageContent = <TufDashboard />;
+  } else {
+    pageContent = (
+      <section className="future-page">
+        <p className="dashboard-eyebrow">LET'SGOO WORKSPACE</p>
+        <h1>{activePage}</h1>
+        <p>This section is a placeholder for a future step.</p>
+      </section>
+    );
+  }
 
   return (
-    <div className="dashboard">
-      <h1>Let'sGOo</h1>
-      <p className="subtitle">Your progress, one day at a time.</p>
-
-      <div className="stats">
-        <StatCard value={activity.data.totalSubmissions} title="Total Submissions" />
-        <StatCard value={activity.data.totalActiveDays} title="Active Days" />
-        <StatCard value={activity.data.currentStreak} title="Current Streak 🔥" />
-        <StatCard value={activity.data.longestStreak} title="Longest Streak" />
-      </div>
-
-      <h2>DSA Activity</h2>
-      <ContributionCalendar contributions={activity.data.dailyContributions}/>
-      <p>TakeUForward · {activity.data.username || "beginner25"}</p>
-
-      
+    <div className="app-shell">
+      <Sidebar
+        activePage={activePage}
+        navigationItems={navigationItems}
+        onNavigate={setActivePage}
+      />
+      <main className="app-main">{pageContent}</main>
     </div>
   );
 }
