@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { createTracker, getCalendar, getTrackers } from "./api.js";
+import { createTracker, getCalendar, getTrackers, syncTracker } from "./api.js";
 
 const weekdays = [
   { value: 1, label: "Mon" },
@@ -328,7 +328,14 @@ function CreateTrackerForm({ onClose, onCreated }) {
   );
 }
 
-function toDateKey(date) {
+function toLocalDateKey(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function toUtcDateKey(date) {
   return date.toISOString().slice(0, 10);
 }
 
@@ -336,7 +343,7 @@ function getCalendarRange() {
   const end = new Date();
   const start = new Date(end);
   start.setDate(start.getDate() - 364);
-  return { startDate: toDateKey(start), endDate: toDateKey(end) };
+  return { startDate: toLocalDateKey(start), endDate: toLocalDateKey(end) };
 }
 
 function getDetailForTracker(day, trackerId) {
@@ -360,9 +367,24 @@ function getTrackerLabel(tracker) {
   return tracker.unit || tracker.tracking_type;
 }
 
+function getDisplayTargetValue(tracker) {
+  const rawValue = Number(tracker.target_value);
+  if (tracker.tracking_type !== "duration") return rawValue;
+  const divisor = tracker.unit === "hours" ? 3600 : 60;
+  return rawValue / divisor;
+}
+
+const HEX_COLOUR_PATTERN = /^#[0-9a-fA-F]{6}$/;
+
+function getSafeTrackerColour(colour) {
+  return typeof colour === "string" && HEX_COLOUR_PATTERN.test(colour)
+    ? colour.toUpperCase()
+    : "#2563EB";
+}
+
 function getTrackerTarget(tracker) {
   if (tracker.tracking_type === "completion") return "Complete once";
-  return `${formatValue(tracker.target_value, tracker.unit)} daily target`;
+  return `${formatValue(getDisplayTargetValue(tracker), tracker.unit)} daily target`;
 }
 
 function getStats(days, tracker) {
@@ -384,7 +406,7 @@ function getStats(days, tracker) {
     if (previous) {
       const expected = new Date(`${previous}T00:00:00Z`);
       expected.setUTCDate(expected.getUTCDate() + 1);
-      run = toDateKey(expected) === date ? run + 1 : 1;
+      run = toUtcDateKey(expected) === date ? run + 1 : 1;
     } else {
       run = 1;
     }
@@ -394,7 +416,7 @@ function getStats(days, tracker) {
 
   let currentStreak = 0;
   const cursor = new Date();
-  while (activityDates.has(toDateKey(cursor))) {
+  while (activityDates.has(toLocalDateKey(cursor))) {
     currentStreak += 1;
     cursor.setDate(cursor.getDate() - 1);
   }
@@ -422,6 +444,7 @@ function formatDate(date) {
     day: "numeric",
     month: "short",
     year: "numeric",
+    timeZone: "UTC",
   }).format(new Date(`${date}T00:00:00Z`));
 }
 
@@ -463,7 +486,7 @@ function ContributionHeatmap({ days, tracker }) {
     const gridEnd = new Date(end);
     gridEnd.setUTCDate(end.getUTCDate() + (6 - end.getUTCDay()));
     for (let date = new Date(gridStart); date <= gridEnd; date.setUTCDate(date.getUTCDate() + 1)) {
-      const key = toDateKey(date);
+      const key = toUtcDateKey(date);
       cells.push(dayByDate.get(key) || null);
     }
   }
@@ -474,15 +497,20 @@ function ContributionHeatmap({ days, tracker }) {
     const firstDay = week.find(Boolean);
     const previous = index > 0 ? weeks[index - 1].find(Boolean) : null;
     if (!firstDay || (previous && firstDay.date.slice(0, 7) === previous.date.slice(0, 7))) return "";
-    return new Intl.DateTimeFormat(undefined, { month: "short" }).format(
+    return new Intl.DateTimeFormat(undefined, { month: "short", timeZone: "UTC" }).format(
       new Date(`${firstDay.date}T00:00:00Z`),
     );
   });
 
   const recordedDays = days.filter((day) => hasActivity(getDetailForTracker(day, tracker.id)));
+  const trackerColour = getSafeTrackerColour(tracker.colour);
 
   return (
-    <section className="tracker-heatmap-panel" aria-label={`${tracker.name} activity over the last year`}>
+    <section
+      className="tracker-heatmap-panel"
+      aria-label={`${tracker.name} activity over the last year`}
+      style={{ "--tracker-colour": trackerColour }}
+    >
       <div className="tracker-heatmap-heading">
         <div>
           <h2>Activity</h2>
@@ -522,12 +550,42 @@ function ContributionHeatmap({ days, tracker }) {
   );
 }
 
-function SelectedTrackerDashboard({ tracker, calendar, loading, error }) {
+const SYNC_STATUS_LABELS = {
+  awaiting_sync: "Awaiting sync",
+  connected: "Synced",
+  error: "Error",
+  not_applicable: "Link only",
+};
+
+function formatSyncTimestamp(value) {
+  if (!value) return null;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return new Intl.DateTimeFormat(undefined, {
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(parsed);
+}
+
+function SelectedTrackerDashboard({
+  tracker,
+  calendar,
+  loading,
+  error,
+  onSync,
+  syncing,
+  syncFeedback,
+}) {
   if (loading) return <section className="tracker-dashboard-state" role="status">Loading tracker activity...</section>;
   if (error) return <section className="tracker-dashboard-state tracker-state-error" role="alert">{error}</section>;
   if (!calendar) return null;
   const stats = getStats(calendar.days, tracker);
   const totalLabel = tracker.tracking_type === "completion" ? "Total completions" : `Total ${tracker.tracking_type}`;
+  const hasSyncableSource = (tracker.sources || []).some(
+    (source) => source.is_enabled !== false && Boolean(source.provider),
+  );
   return (
     <section className="selected-tracker-dashboard">
       <header className="selected-tracker-heading">
@@ -537,8 +595,46 @@ function SelectedTrackerDashboard({ tracker, calendar, loading, error }) {
         <div className="selected-tracker-meta"><span>{getTrackerLabel(tracker)}</span><span>{getTrackerTarget(tracker)}</span><span className="tracker-colour-meta"><i style={{ background: tracker.colour || "#2563EB" }} />{tracker.colour || "#2563EB"}</span></div>
         {tracker.sources?.length > 0 && (
           <div className="selected-tracker-sources">
-            <strong>Sources</strong>
-            {tracker.sources.map((source) => <a key={source.id} href={source.source_url} target="_blank" rel="noreferrer">{source.source_url}</a>)}
+            <div className="selected-tracker-sources-header">
+              <strong>Sources</strong>
+              {hasSyncableSource && (
+                <button
+                  className="secondary-button sync-now-button"
+                  type="button"
+                  onClick={onSync}
+                  disabled={syncing}
+                >
+                  {syncing ? "Syncing..." : "Sync now"}
+                </button>
+              )}
+            </div>
+            {syncFeedback && (
+              <p
+                className={`source-sync-feedback${syncFeedback.tone === "error" ? " is-error" : ""}`}
+                role={syncFeedback.tone === "error" ? "alert" : "status"}
+              >
+                {syncFeedback.message}
+              </p>
+            )}
+            {tracker.sources.map((source) => {
+              const isSyncable = Boolean(source.provider);
+              const lastSyncedLabel = formatSyncTimestamp(source.last_synced_at);
+              const statusLabel = SYNC_STATUS_LABELS[source.sync_status] || source.sync_status;
+              return (
+                <div key={source.id} className="selected-tracker-source-row">
+                  <a href={source.source_url} target="_blank" rel="noreferrer">{source.source_url}</a>
+                  {isSyncable && (
+                    <div className="source-sync-meta">
+                      <span className={`source-sync-status is-${source.sync_status}`}>{statusLabel}</span>
+                      {lastSyncedLabel && <span>Last synced: {lastSyncedLabel}</span>}
+                      {source.last_error && (
+                        <span className="source-sync-error">{source.last_error}</span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </header>
@@ -562,6 +658,8 @@ function MyTrackers() {
   const [calendar, setCalendar] = useState(null);
   const [calendarLoading, setCalendarLoading] = useState(false);
   const [calendarError, setCalendarError] = useState("");
+  const [syncing, setSyncing] = useState(false);
+  const [syncFeedback, setSyncFeedback] = useState(null);
 
   const loadTrackers = useCallback(async () => {
     setLoading(true);
@@ -570,6 +668,14 @@ function MyTrackers() {
     try {
       const response = await getTrackers();
       setTrackers(response.data);
+      if (response.data.length > 0) {
+        setCalendarLoading(true);
+        setCalendarError("");
+      } else {
+        setCalendar(null);
+        setCalendarLoading(false);
+        setCalendarError("");
+      }
       setSelectedTrackerId((current) =>
         response.data.some((tracker) => tracker.id === current)
           ? current
@@ -588,7 +694,35 @@ function MyTrackers() {
     if (trackerId === selectedTrackerId) return;
     setCalendarLoading(true);
     setCalendarError("");
+    setSyncFeedback(null);
     setSelectedTrackerId(trackerId);
+  }
+
+  async function handleSyncSelectedTracker() {
+    if (!selectedTracker || syncing) return;
+    setSyncing(true);
+    setSyncFeedback(null);
+    try {
+      const response = await syncTracker(selectedTracker.id);
+      const result = response.data || {};
+      const imported = result.imported ?? 0;
+      const updated = result.updated ?? 0;
+      const unchanged = result.unchanged ?? 0;
+      const failed = result.failed_sources ?? 0;
+      setSyncFeedback({
+        tone: failed > 0 ? "error" : "success",
+        message:
+          failed > 0
+            ? `Synced with ${failed} failed source(s): ${imported} imported, ${updated} updated, ${unchanged} unchanged.`
+            : `Synced: ${imported} imported, ${updated} updated, ${unchanged} unchanged.`,
+      });
+      await loadTrackers();
+    } catch (requestError) {
+      setSyncFeedback({ tone: "error", message: requestError.message });
+      await loadTrackers();
+    } finally {
+      setSyncing(false);
+    }
   }
 
   useEffect(() => {
@@ -611,6 +745,16 @@ function MyTrackers() {
       .then((response) => {
         if (active) {
           setTrackers(response.data);
+          const firstTrackerId = response.data[0]?.id ?? null;
+          if (firstTrackerId) {
+            setCalendarLoading(true);
+            setCalendarError("");
+          }
+          setSelectedTrackerId((current) =>
+            response.data.some((tracker) => tracker.id === current)
+              ? current
+              : firstTrackerId,
+          );
         }
       })
       .catch((requestError) => {
@@ -681,7 +825,17 @@ function MyTrackers() {
               ))}
             </div>
           </aside>
-          {selectedTracker && <SelectedTrackerDashboard tracker={selectedTracker} calendar={calendar} loading={calendarLoading} error={calendarError} />}
+          {selectedTracker && (
+            <SelectedTrackerDashboard
+              tracker={selectedTracker}
+              calendar={calendar}
+              loading={calendarLoading}
+              error={calendarError}
+              onSync={handleSyncSelectedTracker}
+              syncing={syncing}
+              syncFeedback={syncFeedback}
+            />
+          )}
         </section>
       )}
 

@@ -5,6 +5,7 @@ const {
 } = require("../middleware/developmentUser");
 const trackerService = require("../services/trackerService");
 const { syncTufTracker } = require("../services/trackerSyncService");
+const { syncTrackerSources } = require("../services/sync/syncService");
 
 const router = express.Router();
 
@@ -80,13 +81,55 @@ router.get("/", async (req, res) => {
     }
 });
 
+router.post("/:id/sync", async (req, res) => {
+    try {
+        const result = await syncTrackerSources(req.user.id, req.params.id);
+        return res.status(200).json({ status: "success", data: result });
+    } catch (error) {
+        if (error instanceof HttpError) {
+            return res.status(error.status).json({
+                status: "error",
+                message: error.message,
+                ...(error.details ? { details: error.details } : {}),
+            });
+        }
+        const code = typeof error.code === "string" ? error.code : "unknown";
+        console.error(`Tracker synchronization failed (${code}).`);
+        return res.status(500).json({ status: "error", message: "Unable to synchronize tracker." });
+    }
+});
+
+router.post("/:id/sources/:sourceId/sync", async (req, res) => {
+    try {
+        const result = await syncTrackerSources(req.user.id, req.params.id, {
+            sourceId: req.params.sourceId,
+        });
+        return res.status(200).json({ status: "success", data: result });
+    } catch (error) {
+        if (error instanceof HttpError) {
+            return res.status(error.status).json({
+                status: "error",
+                message: error.message,
+                ...(error.details ? { details: error.details } : {}),
+            });
+        }
+        const code = typeof error.code === "string" ? error.code : "unknown";
+        console.error(`Tracker source synchronization failed (${code}).`);
+        return res.status(500).json({ status: "error", message: "Unable to synchronize source." });
+    }
+});
+
 router.post("/:id/sync-tuf", async (req, res) => {
     try {
         const result = await syncTufTracker(req.user.id, req.params.id);
         return res.status(200).json({ status: "success", data: result });
     } catch (error) {
         if (error instanceof HttpError) {
-            return res.status(error.status).json({ status: "error", message: error.message });
+            return res.status(error.status).json({
+                status: "error",
+                message: error.message,
+                ...(error.details ? { details: error.details } : {}),
+            });
         }
         console.error("Take U Forward synchronization failed.");
         return res.status(500).json({ status: "error", message: "Unable to synchronize tracker." });

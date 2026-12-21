@@ -15,11 +15,17 @@ function getTufProfile(urlValue) {
     return { username: match[1] };
 }
 
-async function getTufHeatmap(username) {
+const DEFAULT_TIMEOUT_MS = 10000;
+
+async function getTufHeatmap(username, options = {}) {
     if (!USERNAME_PATTERN.test(username)) {
         throw new Error("Invalid Take U Forward username.");
     }
-    const response = await fetch(`https://tuf-stats.tashif.codes/${encodeURIComponent(username)}/heatmap`);
+    const signal = options.signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
+    const response = await fetch(
+        `https://tuf-stats.tashif.codes/${encodeURIComponent(username)}/heatmap`,
+        { signal },
+    );
     if (!response.ok) {
         throw new Error("Unable to load Take U Forward statistics.");
     }

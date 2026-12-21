@@ -1,3 +1,9 @@
+function formatDurationTargetValue(targetValue, unit) {
+  const divisor = unit === "hours" ? 3600 : 60;
+  const converted = targetValue / divisor;
+  return Number.isInteger(converted) ? converted : converted.toFixed(2);
+}
+
 function TrackerCard({ tracker }) {
   const isSampleTracker = tracker.target !== undefined;
   const targetValue = Number(tracker.target_value);
@@ -56,7 +62,7 @@ function TrackerCard({ tracker }) {
     tracker.tracking_type === "completion"
       ? "Complete once"
       : tracker.tracking_type === "duration"
-        ? `${targetValue} ${tracker.unit}`
+        ? `${formatDurationTargetValue(targetValue, tracker.unit)} ${tracker.unit}`
         : `${targetValue} ${tracker.unit}`;
 
   return (

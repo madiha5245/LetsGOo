@@ -1,6 +1,6 @@
 const HttpError = require("../errors/httpError");
 const trackerRepository = require("../repositories/trackerRepository");
-const { getTufProfile } = require("./tufService");
+const { matchSourceUrl } = require("./sync/adapterRegistry");
 
 const TRACKING_TYPES = new Set(["completion", "quantity", "duration"]);
 const FREQUENCIES = new Set(["daily", "weekly", "custom"]);
@@ -60,14 +60,14 @@ function validateSources(sourceUrls) {
         }
         url.hash = "";
         const normalizedUrl = url.toString();
-        const tufProfile = getTufProfile(normalizedUrl);
+        const matchedAdapter = matchSourceUrl(normalizedUrl);
         return {
             source_url: normalizedUrl,
             normalized_url: normalizedUrl,
-            source_type: tufProfile ? "tuf_profile" : "url",
-            provider: tufProfile ? "take_u_forward" : null,
-            provider_username: tufProfile?.username ?? null,
-            sync_status: tufProfile ? "awaiting_sync" : "not_applicable",
+            source_type: matchedAdapter?.source_type ?? "url",
+            provider: matchedAdapter?.provider ?? null,
+            provider_username: matchedAdapter?.provider_username ?? null,
+            sync_status: matchedAdapter?.sync_status ?? "not_applicable",
         };
     });
 

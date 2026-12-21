@@ -92,41 +92,100 @@ async function listByUser(userId, filters) {
     return result.rows;
 }
 
-async function importTufSubmissionDays(userId, trackerId, sourceId, username, contributions) {
-    if (contributions.length === 0) return [];
+async function upsertExternalActivities(userId, trackerId, sourceId, provider, records) {
+    if (records.length === 0) return { inserted: 0, updated: 0 };
+
     const values = [];
-    const placeholders = contributions.map((contribution, index) => {
-        const offset = index * 7;
+    const placeholders = records.map((record, index) => {
+        const offset = index * 12;
         values.push(
             userId,
             trackerId,
-            contribution.date,
-            contribution.count,
-            `Take U Forward submissions for ${username}.`,
-            "take_u_forward",
-            `${sourceId}:${contribution.date}`,
+            sourceId,
+            record.activityDate,
+            record.occurredAt ?? null,
+            record.completed ?? null,
+            record.quantityValue ?? null,
+            record.durationSeconds ?? null,
+            record.notes ?? null,
+            provider,
+            record.externalActivityKey,
+            record.externalMetric,
         );
-        return `($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4}, $${offset + 5}, 'automatic', $${offset + 6}, $${offset + 7}, 'submission_count')`;
+        return `($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4}, COALESCE($${offset + 5}::TIMESTAMPTZ, now()), $${offset + 6}, $${offset + 7}, $${offset + 8}, $${offset + 9}, 'automatic', $${offset + 10}, $${offset + 11}, $${offset + 12})`;
     });
+
     const result = await pool.query(
         `
         INSERT INTO activity_logs (
-            user_id, tracker_id, activity_date, quantity_value, notes,
-            entry_source, external_provider, external_activity_key, external_metric
+            user_id,
+            tracker_id,
+            source_id,
+            activity_date,
+            occurred_at,
+            completed,
+            quantity_value,
+            duration_seconds,
+            notes,
+            entry_source,
+            external_provider,
+            external_activity_key,
+            external_metric
         ) VALUES ${placeholders.join(",")}
         ON CONFLICT (user_id, tracker_id, external_provider, external_activity_key)
             WHERE external_provider IS NOT NULL AND external_activity_key IS NOT NULL
-            DO NOTHING
-        RETURNING ${ACTIVITY_COLUMNS}
+        DO UPDATE SET
+            source_id = EXCLUDED.source_id,
+            activity_date = EXCLUDED.activity_date,
+            completed = EXCLUDED.completed,
+            quantity_value = EXCLUDED.quantity_value,
+            duration_seconds = EXCLUDED.duration_seconds,
+            notes = EXCLUDED.notes,
+            external_metric = EXCLUDED.external_metric,
+            updated_at = now()
+        WHERE activity_logs.completed IS DISTINCT FROM EXCLUDED.completed
+           OR activity_logs.quantity_value IS DISTINCT FROM EXCLUDED.quantity_value
+           OR activity_logs.duration_seconds IS DISTINCT FROM EXCLUDED.duration_seconds
+           OR activity_logs.activity_date IS DISTINCT FROM EXCLUDED.activity_date
+           OR activity_logs.source_id IS DISTINCT FROM EXCLUDED.source_id
+           OR activity_logs.external_metric IS DISTINCT FROM EXCLUDED.external_metric
+           OR activity_logs.notes IS DISTINCT FROM EXCLUDED.notes
+        RETURNING (xmax = 0) AS inserted
         `,
         values,
     );
-    return result.rows;
+
+    let inserted = 0;
+    let updated = 0;
+    for (const row of result.rows) {
+        if (row.inserted) {
+            inserted += 1;
+        } else {
+            updated += 1;
+        }
+    }
+
+    return { inserted, updated };
+}
+
+async function importTufSubmissionDays(userId, trackerId, sourceId, username, contributions) {
+    const records = contributions.map((contribution) => ({
+        externalActivityKey: `${sourceId}:${contribution.date}`,
+        externalMetric: "submission_count",
+        activityDate: contribution.date,
+        occurredAt: null,
+        completed: null,
+        quantityValue: contribution.count,
+        durationSeconds: null,
+        notes: `Take U Forward submissions for ${username}.`,
+    }));
+    return upsertExternalActivities(userId, trackerId, sourceId, "take_u_forward", records);
 }
 
 module.exports = {
     findTrackerForUser,
     create,
     listByUser,
+    upsertExternalActivities,
     importTufSubmissionDays,
 };

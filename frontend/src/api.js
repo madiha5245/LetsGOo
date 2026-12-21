@@ -39,8 +39,26 @@ export function getCalendar({ startDate, endDate, trackerId }) {
   const query = new URLSearchParams({
     start_date: startDate,
     end_date: endDate,
-    tracker_id: trackerId,
   });
 
+  if (typeof trackerId === "string" && trackerId.trim()) {
+    query.set("tracker_id", trackerId.trim());
+  }
+
   return request(`/api/calendar?${query.toString()}`);
+}
+
+export function syncTracker(trackerId) {
+  return request(`/api/trackers/${encodeURIComponent(trackerId)}/sync`, {
+    method: "POST",
+  });
+}
+
+export function syncTrackerSource(trackerId, sourceId) {
+  return request(
+    `/api/trackers/${encodeURIComponent(trackerId)}/sources/${encodeURIComponent(sourceId)}/sync`,
+    {
+      method: "POST",
+    },
+  );
 }

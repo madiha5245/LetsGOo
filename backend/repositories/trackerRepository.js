@@ -25,7 +25,8 @@ async function listSourcesForTrackers(userId, trackerIds) {
         `
         SELECT ts.id, ts.tracker_id, ts.source_url, ts.normalized_url,
                ts.source_type, ts.is_enabled, ts.provider, ts.provider_username,
-               ts.sync_status, ts.last_synced_at
+               ts.sync_status, ts.last_synced_at, ts.last_attempt_at, ts.last_error,
+               ts.updated_at
         FROM tracker_sources AS ts
         JOIN trackers AS t ON t.id = ts.tracker_id
         WHERE t.user_id = $1 AND ts.tracker_id = ANY($2::UUID[])
@@ -198,30 +199,83 @@ async function setActive(userId, trackerId, isActive) {
     return tracker ? (await attachSources(userId, [tracker]))[0] : null;
 }
 
-async function listTufSourcesForTracker(userId, trackerId) {
+async function listSyncableSourcesForTracker(userId, trackerId, provider = null) {
     const result = await pool.query(
         `
-        SELECT ts.id, ts.provider_username
+        SELECT ts.id, ts.tracker_id, ts.source_url, ts.normalized_url,
+               ts.source_type, ts.provider, ts.provider_username,
+               ts.sync_status, ts.sync_cursor, ts.last_synced_at, ts.last_attempt_at
         FROM tracker_sources AS ts
         JOIN trackers AS t ON t.id = ts.tracker_id
         WHERE t.id = $1 AND t.user_id = $2
-          AND ts.provider = 'take_u_forward' AND ts.is_enabled = TRUE
+          AND ts.is_enabled = TRUE
+          AND ts.provider IS NOT NULL
+          AND ($3::TEXT IS NULL OR ts.provider = $3::TEXT)
+        ORDER BY ts.created_at, ts.id
         `,
-        [trackerId, userId],
+        [trackerId, userId, provider],
     );
     return result.rows;
 }
 
-async function markSourceSynced(userId, sourceId, status) {
+async function findSyncableSourceForTracker(userId, trackerId, sourceId) {
+    const result = await pool.query(
+        `
+        SELECT ts.id, ts.tracker_id, ts.source_url, ts.normalized_url,
+               ts.source_type, ts.provider, ts.provider_username,
+               ts.sync_status, ts.sync_cursor, ts.last_synced_at, ts.last_attempt_at
+        FROM tracker_sources AS ts
+        JOIN trackers AS t ON t.id = ts.tracker_id
+        WHERE t.id = $1 AND t.user_id = $2 AND ts.id = $3
+          AND ts.is_enabled = TRUE
+          AND ts.provider IS NOT NULL
+        `,
+        [trackerId, userId, sourceId],
+    );
+    return result.rows[0] ?? null;
+}
+
+async function listTufSourcesForTracker(userId, trackerId) {
+    return listSyncableSourcesForTracker(userId, trackerId, "take_u_forward");
+}
+
+async function markSourceSyncSuccess(userId, sourceId, nextCursor) {
     await pool.query(
         `
         UPDATE tracker_sources AS ts
-        SET sync_status = $3, last_synced_at = now()
+        SET sync_status = 'connected',
+            last_synced_at = now(),
+            last_attempt_at = now(),
+            last_error = NULL,
+            sync_cursor = $3,
+            updated_at = now()
         FROM trackers AS t
         WHERE ts.id = $1 AND ts.tracker_id = t.id AND t.user_id = $2
         `,
-        [sourceId, userId, status],
+        [sourceId, userId, nextCursor],
     );
+}
+
+async function markSourceSyncFailure(userId, sourceId, errorMessage) {
+    await pool.query(
+        `
+        UPDATE tracker_sources AS ts
+        SET sync_status = 'error',
+            last_attempt_at = now(),
+            last_error = $3,
+            updated_at = now()
+        FROM trackers AS t
+        WHERE ts.id = $1 AND ts.tracker_id = t.id AND t.user_id = $2
+        `,
+        [sourceId, userId, errorMessage],
+    );
+}
+
+async function markSourceSynced(userId, sourceId, status) {
+    if (status === "connected") {
+        return markSourceSyncSuccess(userId, sourceId, null);
+    }
+    return markSourceSyncFailure(userId, sourceId, "Synchronization failed.");
 }
 
 module.exports = {
@@ -230,6 +284,10 @@ module.exports = {
     findByIdForUser,
     update,
     setActive,
+    listSyncableSourcesForTracker,
+    findSyncableSourceForTracker,
     listTufSourcesForTracker,
+    markSourceSyncSuccess,
+    markSourceSyncFailure,
     markSourceSynced,
 };
