@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { createTracker, getCalendar, getTrackers, syncTracker } from "./api.js";
+import { createTracker,updateTracker, getCalendar, getTrackers, syncTracker } from "./api.js";
 
 const weekdays = [
   { value: 1, label: "Mon" },
@@ -24,11 +24,42 @@ const initialForm = {
   colour: "#2563EB",
 };
 
-function CreateTrackerForm({ onClose, onCreated }) {
-  const [form, setForm] = useState(initialForm);
+function CreateTrackerForm({ onClose, onCreated, tracker = null }) {
+  const isEditing = Boolean(tracker);
+
+  const [form, setForm] = useState(() => {
+    if (!tracker) return initialForm;
+
+    const targetValue =
+      tracker.tracking_type === "duration"
+        ? Number(tracker.target_value) /
+          (tracker.unit === "hours" ? 3600 : 60)
+        : Number(tracker.target_value);
+
+    return {
+      name: tracker.name || "",
+      description: tracker.description || "",
+      tracking_type: tracker.tracking_type,
+      target_value: String(targetValue),
+      unit: tracker.unit || "",
+      frequency: tracker.frequency || "daily",
+      scheduled_days: tracker.scheduled_days || [],
+      recording_method: tracker.recording_method || "manual",
+      reminder_time: tracker.reminder_time
+        ? tracker.reminder_time.slice(0, 5)
+        : "",
+      colour: tracker.colour || "#2563EB",
+    };
+  });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const [sourceUrls, setSourceUrls] = useState([""]);
+  const [sourceUrls, setSourceUrls] = useState(() => {
+  const existingUrls = tracker?.sources?.map(
+    (source) => source.source_url,
+  ) || [];
+
+  return existingUrls.length ? existingUrls : [""];
+});
 
   function updateField(field, value) {
     setForm((current) => ({ ...current, [field]: value }));
@@ -114,7 +145,11 @@ function CreateTrackerForm({ onClose, onCreated }) {
 
     setSubmitting(true);
     try {
-      await createTracker(payload);
+      if (isEditing) {
+        await updateTracker(tracker.id, payload);
+      } else {
+        await createTracker(payload);
+      }
       onCreated();
       onClose();
     } catch (requestError) {
@@ -134,8 +169,12 @@ function CreateTrackerForm({ onClose, onCreated }) {
       >
         <header className="tracker-form-header">
           <div>
-            <p className="dashboard-eyebrow">NEW ROUTINE</p>
-            <h2 id="create-tracker-title">Create Tracker</h2>
+            <p className="dashboard-eyebrow">
+              {isEditing ? "UPDATE ROUTINE" : "NEW ROUTINE"}
+            </p>
+            <h2 id="create-tracker-title">
+              {isEditing ? "Edit Tracker" : "Create Tracker"}
+            </h2>
           </div>
           <button
             className="icon-button"
@@ -163,7 +202,7 @@ function CreateTrackerForm({ onClose, onCreated }) {
 
             <label className="form-field">
               <span>Type</span>
-              <select value={form.tracking_type} onChange={(event) => updateTrackingType(event.target.value)}>
+              <select value={form.tracking_type} disabled={isEditing} onChange={(event) => updateTrackingType(event.target.value)}>
                 <option value="completion">Completion</option>
                 <option value="quantity">Quantity</option>
                 <option value="duration">Duration</option>
@@ -319,7 +358,7 @@ function CreateTrackerForm({ onClose, onCreated }) {
               type="submit"
               disabled={submitting}
             >
-              {submitting ? "Creating..." : "Create Tracker"}
+              {submitting? isEditing? "Saving..." : "Creating..." : isEditing ? "Save Changes" : "Create Tracker"}
             </button>
           </footer>
         </form>
@@ -538,6 +577,14 @@ function ContributionHeatmap({ days, tracker }) {
               {weeks.flatMap((week, weekIndex) => week.map((day, dayIndex) => {
                 if (!day) return <span className="heatmap-cell heatmap-cell-pad" key={`pad-${weekIndex}-${dayIndex}`} />;
                 const detail = getDetailForTracker(day, tracker.id);
+                if (detail?.actual_value > 0) {
+                  console.log({
+                    date: day.date,
+                    actual: detail.actual_value,
+                    target: detail.target_value,
+                    trackerType: tracker.tracking_type
+                  });
+                }
                 const level = getIntensity(detail, tracker);
                 return <button key={day.date} type="button" className={`heatmap-cell level-${level}`} aria-label={`${formatDate(day.date)}: ${hasActivity(detail) ? "activity recorded" : "no activity"}`} onMouseEnter={() => setSelectedDay(day)} onFocus={() => setSelectedDay(day)} onClick={() => setSelectedDay(day)} />;
               }))}
@@ -577,6 +624,7 @@ function SelectedTrackerDashboard({
   onSync,
   syncing,
   syncFeedback,
+  onEdit,
 }) {
   if (loading) return <section className="tracker-dashboard-state" role="status">Loading tracker activity...</section>;
   if (error) return <section className="tracker-dashboard-state tracker-state-error" role="alert">{error}</section>;
@@ -589,8 +637,19 @@ function SelectedTrackerDashboard({
   return (
     <section className="selected-tracker-dashboard">
       <header className="selected-tracker-heading">
-        <p className="dashboard-eyebrow">SELECTED TRACKER</p>
-        <h2>{tracker.name}</h2>
+        <div className="selected-tracker-title-row">
+          <div>
+            <p className="dashboard-eyebrow">SELECTED TRACKER</p>
+            <h2>{tracker.name}</h2>
+          </div>
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={onEdit}
+          >
+            Edit Tracker
+          </button>
+        </div>
         {tracker.description && <p>{tracker.description}</p>}
         <div className="selected-tracker-meta"><span>{getTrackerLabel(tracker)}</span><span>{getTrackerTarget(tracker)}</span><span className="tracker-colour-meta"><i style={{ background: tracker.colour || "#2563EB" }} />{tracker.colour || "#2563EB"}</span></div>
         {tracker.sources?.length > 0 && (
@@ -660,6 +719,7 @@ function MyTrackers() {
   const [calendarError, setCalendarError] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState(null);
+  const [editingTracker, setEditingTracker] = useState(null);
 
   const loadTrackers = useCallback(async () => {
     setLoading(true);
@@ -732,7 +792,7 @@ function MyTrackers() {
     let active = true;
     const { startDate, endDate } = getCalendarRange();
     getCalendar({ startDate, endDate, trackerId: selectedTracker.id })
-      .then((response) => active && setCalendar(response.data))
+      .then((response) => { console.log("Calendar response:", response.data); if (active) setCalendar(response.data);})
       .catch((requestError) => active && setCalendarError(requestError.message))
       .finally(() => active && setCalendarLoading(false));
     return () => { active = false; };
@@ -784,7 +844,7 @@ function MyTrackers() {
         <button
           className="primary-button"
           type="button"
-          onClick={() => setFormOpen(true)}
+          onClick={() => { setEditingTracker(null); setFormOpen(true);}}
         >
           Create Tracker
         </button>
@@ -834,6 +894,7 @@ function MyTrackers() {
               onSync={handleSyncSelectedTracker}
               syncing={syncing}
               syncFeedback={syncFeedback}
+              onEdit={() => { setEditingTracker(selectedTracker); setFormOpen(true); }}
             />
           )}
         </section>
@@ -841,7 +902,11 @@ function MyTrackers() {
 
       {formOpen && (
         <CreateTrackerForm
-          onClose={() => setFormOpen(false)}
+          tracker={editingTracker}
+          onClose={() => {
+            setFormOpen(false);
+            setEditingTracker(null);
+          }}
           onCreated={loadTrackers}
         />
       )}

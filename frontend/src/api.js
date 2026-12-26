@@ -35,6 +35,13 @@ export function createTracker(tracker) {
   });
 }
 
+export function updateTracker(trackerId, tracker) {
+  return request(`/api/trackers/${encodeURIComponent(trackerId)}`, {
+    method: "PUT",
+    body: JSON.stringify(tracker),
+  });
+}
+
 export function getCalendar({ startDate, endDate, trackerId }) {
   const query = new URLSearchParams({
     start_date: startDate,

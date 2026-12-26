@@ -148,39 +148,121 @@ async function findByIdForUser(userId, trackerId) {
 }
 
 async function update(userId, trackerId, tracker) {
-    const result = await pool.query(
-        `
-        UPDATE trackers
-        SET name = $3,
-            description = $4,
-            target_value = $5,
-            unit = $6,
-            frequency = $7,
-            scheduled_days = $8,
-            recording_method = $9,
-            reminder_time = $10,
-            colour = $11,
-            updated_at = now()
-        WHERE id = $1 AND user_id = $2
-        RETURNING ${TRACKER_COLUMNS}
-        `,
-        [
-            trackerId,
-            userId,
-            tracker.name,
-            tracker.description,
-            tracker.target_value,
-            tracker.unit,
-            tracker.frequency,
-            tracker.scheduled_days,
-            tracker.recording_method,
-            tracker.reminder_time,
-            tracker.colour,
-        ],
-    );
+    const client = await pool.connect();
 
-    const updatedTracker = result.rows[0];
-    return updatedTracker ? (await attachSources(userId, [updatedTracker]))[0] : null;
+    try {
+        await client.query("BEGIN");
+
+        const result = await client.query(
+            `
+            UPDATE trackers
+            SET name = $3,
+                description = $4,
+                target_value = $5,
+                unit = $6,
+                frequency = $7,
+                scheduled_days = $8,
+                recording_method = $9,
+                reminder_time = $10,
+                colour = $11,
+                updated_at = now()
+            WHERE id = $1 AND user_id = $2
+            RETURNING ${TRACKER_COLUMNS}
+            `,
+            [
+                trackerId,
+                userId,
+                tracker.name,
+                tracker.description,
+                tracker.target_value,
+                tracker.unit,
+                tracker.frequency,
+                tracker.scheduled_days,
+                tracker.recording_method,
+                tracker.reminder_time,
+                tracker.colour,
+            ],
+        );
+
+        const updatedTracker = result.rows[0];
+
+        if (!updatedTracker) {
+            await client.query("ROLLBACK");
+            return null;
+        }
+
+        const existingSourcesResult = await client.query(
+            `
+            SELECT id, normalized_url, is_enabled
+            FROM tracker_sources
+            WHERE tracker_id = $1
+            FOR UPDATE
+            `,
+            [trackerId],
+        );
+
+        const existingSources = existingSourcesResult.rows;
+        const desiredUrls = tracker.sources.map(
+            (source) => source.normalized_url,
+        );
+        const desiredUrlSet = new Set(desiredUrls);
+        const existingUrlSet = new Set(
+            existingSources.map((source) => source.normalized_url),
+        );
+
+        // Remove only sources explicitly removed by the user.
+        for (const source of existingSources) {
+           const shouldBeEnabled = desiredUrlSet.has(source.normalized_url);
+        
+           await client.query(
+               `
+               UPDATE tracker_sources
+               SET is_enabled = $2,
+                   updated_at = now()
+               WHERE id = $1
+               `,
+               [source.id, shouldBeEnabled],
+           );
+        }
+
+        // Insert new sources; unchanged sources retain their sync metadata.
+        for (const source of tracker.sources) {
+            if (!existingUrlSet.has(source.normalized_url)) {
+                await client.query(
+                    `
+                    INSERT INTO tracker_sources (
+                        tracker_id,
+                        source_url,
+                        normalized_url,
+                        source_type,
+                        provider,
+                        provider_username,
+                        sync_status
+                    )
+                    VALUES ($1, $2, $3, $4, $5, $6, $7)
+                    `,
+                    [
+                        trackerId,
+                        source.source_url,
+                        source.normalized_url,
+                        source.source_type,
+                        source.provider,
+                        source.provider_username,
+                        source.sync_status,
+                    ],
+                );
+            }
+        }
+
+        await client.query("COMMIT");
+
+        return (await attachSources(userId, [updatedTracker]))[0];
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+    } finally {
+        client.release();
+    }
 }
 
 async function setActive(userId, trackerId, isActive) {

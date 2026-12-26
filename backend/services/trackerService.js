@@ -13,12 +13,14 @@ const UPDATE_FIELDS = new Set([
     "name",
     "description",
     "target_value",
+    "tracking_type",
     "unit",
     "frequency",
     "scheduled_days",
     "recording_method",
     "reminder_time",
     "colour",
+    "source_urls",
 ]);
 
 function validateColour(colour) {
@@ -297,7 +299,10 @@ async function updateTracker(userId, trackerId, input) {
         throw new HttpError(400, "Request body must be a JSON object.");
     }
 
-    if (Object.hasOwn(input, "tracking_type")) {
+    if (
+        Object.hasOwn(input, "tracking_type") &&
+        input.tracking_type !== existingTracker.tracking_type
+    ) {
         throw new HttpError(
             400,
             "tracking_type cannot be changed after tracker creation.",
@@ -337,6 +342,7 @@ async function updateTracker(userId, trackerId, input) {
         recording_method: existingTracker.recording_method,
         reminder_time: existingTracker.reminder_time,
         colour: existingTracker.colour,
+        source_urls: existingTracker.sources.map((source) => source.source_url),
         ...input,
     };
     const validatedTracker = validateTrackerInput(
